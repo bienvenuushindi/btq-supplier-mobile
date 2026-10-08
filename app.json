@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "btq-supplier-mobile",
-    "slug": "btq-supplier-mobile",
+    "name": "Tujiunge Supplier",
+    "slug": "tujiunge-supplier",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "btqsuppliermobile",
-    "userInterfaceStyle": "automatic",
+    "scheme": "tujiungesupplier",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"
     },
@@ -28,11 +28,21 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#0B5D3B",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Tujiunge to select photos for products, suppliers, and other records.",
+          "cameraPermission": "Allow Tujiunge to take photos for products, suppliers, and other records.",
+          "microphonePermission": false
+        }
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,

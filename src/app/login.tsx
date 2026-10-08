@@ -1,0 +1,16 @@
+import {useState} from 'react';
+import {KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {useRouter} from 'expo-router';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {useAuth} from '@/context/auth-context';
+import {AppButton, Card, Field} from '@/components/ui';
+import {colors} from '@/constants/theme';
+import {useFeedback} from '@/context/feedback-context';
+
+export default function LoginScreen() {
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState('');
+  const {signIn, loading} = useAuth(); const {showFeedback} = useFeedback(); const router = useRouter();
+  const submit = async () => { if (!email || !password) { const message = 'Enter your email and password'; setError(message); showFeedback('error', message); return; } setError(''); try { await signIn(email, password); showFeedback('success', 'Signed in successfully.'); router.replace('/(tabs)'); } catch (e) { const message = e instanceof Error ? e.message : 'Could not sign in'; setError(message); showFeedback('error', message); } };
+  return <SafeAreaView style={styles.safe}><KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><View style={styles.brand}><View style={styles.mark}><Text style={styles.markText}>tj</Text></View><Text style={styles.brandName}>tujiunge</Text><Text style={styles.tagline}>Smart purchasing. Better boutique.</Text></View><Card style={styles.form}><Text style={styles.welcome}>Welcome back</Text><Text style={styles.help}>Sign in to manage your shop from anywhere.</Text>{error ? <View style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}<Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="supplier@example.com"/><Field label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="Your password"/><Text style={styles.forgot}>Forgot password?</Text><AppButton label={loading ? 'Signing in…' : 'Sign in'} onPress={submit} disabled={loading}/></Card><Text style={styles.footer}>Tujiunge Supplier Management</Text></ScrollView></KeyboardAvoidingView></SafeAreaView>;
+}
+const styles = StyleSheet.create({safe: {flex: 1, backgroundColor: colors.cream}, content: {flexGrow: 1, justifyContent: 'center', padding: 24, gap: 30}, brand: {alignItems: 'center'}, mark: {width: 70, height: 70, borderRadius: 20, backgroundColor: colors.pine, alignItems: 'center', justifyContent: 'center', marginBottom: 12}, markText: {color: colors.white, fontSize: 31, fontWeight: '900'}, brandName: {fontSize: 28, color: colors.pineDark, fontWeight: '900'}, tagline: {fontSize: 13, color: colors.muted, marginTop: 5}, form: {gap: 17}, welcome: {fontSize: 23, color: colors.ink, fontWeight: '900'}, help: {fontSize: 13, lineHeight: 20, color: colors.muted, marginTop: -10}, forgot: {fontSize: 12, color: colors.pine, fontWeight: '700', alignSelf: 'flex-end'}, error: {backgroundColor: colors.redSoft, borderRadius: 10, padding: 11}, errorText: {color: colors.red, fontSize: 12}, footer: {textAlign: 'center', color: colors.muted, fontSize: 11}});
