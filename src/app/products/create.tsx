@@ -5,12 +5,15 @@ import {useRouter} from 'expo-router';
 import PageHeader from '@/components/page-header';
 import {AppButton, Card, Field} from '@/components/ui';
 import {colors} from '@/constants/theme';
-import {createProduct, createProductDetail} from '@/lib/api';
+import {createProduct, createProductDetail, endpoints} from '@/lib/api';
 import {useFeedback} from '@/context/feedback-context';
 import {useAuth} from '@/context/auth-context';
 import {isAdmin} from '@/lib/roles';
 import PhotoAttachments, {PhotoAsset} from '@/components/photo-attachments';
 import DateField from '@/components/date-field';
+import CategorySelector from '@/components/category-selector';
+import {useApiData} from '@/hooks/use-api-data';
+import type {Category} from '@/types';
 
 type Scope = 'public_catalog' | 'private_catalog';
 type VariantDraft = {key: number; size: string; expired_date: string; dozen_units: string; box_units: string; photos: PhotoAsset[]};
@@ -21,11 +24,14 @@ export default function CreateProductScreen() {
   const router = useRouter();
   const {showFeedback} = useFeedback();
   const {user} = useAuth(); const admin = isAdmin(user);
+  const categories = useApiData<Category[]>(admin ? endpoints.categoryCatalog : endpoints.shopCategories, []);
   const [name, setName] = useState('');
   const [countryOrigin, setCountryOrigin] = useState('');
   const [shortDescription, setShortDescription] = useState('');
   const [description, setDescription] = useState('');
   const [scope, setScope] = useState<Scope>('private_catalog');
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [expirable, setExpirable] = useState<boolean | null>(null);
   const [photos, setPhotos] = useState<PhotoAsset[]>([]);
   const [variants, setVariants] = useState<VariantDraft[]>([newVariant(1)]);
   const [nextKey, setNextKey] = useState(2);
@@ -41,18 +47,22 @@ export default function CreateProductScreen() {
       const message = 'Name, country of origin, and short description are required.';
       setError(message); showFeedback('error', message); return;
     }
-    if (!variants.length || variants.some((variant) => !variant.size.trim() || !variant.expired_date.trim())) {
-      const message = 'Add at least one variant with its size and expiration date.';
+    if (expirable === null) {
+      const message = 'Choose whether this product has an expiration date.';
+      setError(message); showFeedback('error', message); return;
+    }
+    if (!variants.length || variants.some((variant) => !variant.size.trim() || (expirable && !variant.expired_date.trim()))) {
+      const message = expirable ? 'Add at least one variant with its size and expiration date.' : 'Add at least one variant with its size.';
       setError(message); showFeedback('error', message); return;
     }
 
     setSaving(true); setError('');
     let productId: string | number | null = null;
     try {
-      const product = await createProduct({name: name.trim(), short_description: shortDescription.trim(), description: description.trim(), country_origin: countryOrigin.trim().toUpperCase(), catalog_scope: scope}, photos);
+      const product = await createProduct({name: name.trim(), short_description: shortDescription.trim(), description: description.trim(), country_origin: countryOrigin.trim().toUpperCase(), expirable, catalog_scope: scope, categories: selectedCategoryIds.join(',')}, photos);
       productId = product.id;
       for (const variant of variants) {
-        await createProductDetail(product.id, {size: variant.size.trim(), expired_date: variant.expired_date.trim(), dozen_units: Number(variant.dozen_units || 0), box_units: Number(variant.box_units || 0)}, variant.photos);
+        await createProductDetail(product.id, {size: variant.size.trim(), expired_date: expirable ? variant.expired_date.trim() : undefined, dozen_units: Number(variant.dozen_units || 0), box_units: Number(variant.box_units || 0)}, variant.photos);
       }
       showFeedback('success', admin ? `${name.trim()} was created and approved.` : `${name.trim()} was submitted for admin approval.`);
       router.replace(`/products/${product.id}`);
@@ -75,11 +85,17 @@ export default function CreateProductScreen() {
       <PhotoAttachments photos={photos} onChange={setPhotos} title="Product photos"/>
     </Card>}
     <Card style={styles.sectionCard}>
+      <Text style={styles.section}>Product categories</Text>
+      <Text style={styles.help}>Choose the categories that best describe this product.</Text>
+      {categories.loading && !categories.data.length ? <Text style={styles.help}>Loading categories…</Text> : categories.error ? <Text style={styles.errorText}>{categories.error}</Text> : <CategorySelector categories={categories.data} selectedIds={selectedCategoryIds} onChange={setSelectedCategoryIds} emptyMessage={admin ? 'Create a category first.' : 'Select categories for your shop before assigning them to products.'}/>}
+    </Card>
+    <Card style={styles.sectionCard}>
       <Text style={styles.section}>Catalog visibility</Text>
       <View style={styles.scopeRow}>{(['private_catalog', 'public_catalog'] as Scope[]).map((value) => <Pressable key={value} onPress={() => setScope(value)} style={[styles.scope, scope === value && styles.scopeActive]}><Text style={[styles.scopeTitle, scope === value && styles.scopeTitleActive]}>{value === 'private_catalog' ? 'Private' : 'Public'}</Text><Text style={[styles.scopeHelp, scope === value && styles.scopeHelpActive]}>{value === 'private_catalog' ? 'Only your shop catalog' : 'Eligible for the shared market after approval'}</Text></Pressable>)}</View>
     </Card>
+    <Card style={styles.sectionCard}><Text style={styles.section}>Expiration tracking</Text><Text style={styles.help}>Does this product have a best-before or expiration date?</Text><View style={styles.scopeRow}>{([true, false] as const).map((value) => <Pressable key={String(value)} accessibilityRole="radio" accessibilityState={{selected: expirable === value}} onPress={() => setExpirable(value)} style={[styles.scope, expirable === value && styles.scopeActive]}><Text style={[styles.scopeTitle, expirable === value && styles.scopeTitleActive]}>{value ? 'Yes, expirable' : 'No expiration date'}</Text><Text style={[styles.scopeHelp, expirable === value && styles.scopeHelpActive]}>{value ? 'Track expiry dates for each product variant and shop stock.' : 'Expiration date fields will be hidden for this product.'}</Text></Pressable>)}</View></Card>
     <View style={styles.sectionHead}><View><Text style={styles.section}>Product variants</Text><Text style={styles.help}>Add each available size or presentation.</Text></View><Pressable onPress={addVariant} style={styles.add}><Text style={styles.addText}>＋ Add</Text></Pressable></View>
-    {variants.map((variant, index) => <Card key={variant.key} style={styles.sectionCard}><View style={styles.variantHead}><Text style={styles.variantTitle}>Variant {index + 1}</Text>{variants.length > 1 ? <Pressable onPress={() => removeVariant(variant.key)}><Text style={styles.remove}>Remove</Text></Pressable> : null}</View><Field label="Size / presentation" value={variant.size} onChangeText={(value) => updateVariant(variant.key, 'size', value)} placeholder="e.g. Small, 500 ml"/><DateField label="Expiration date" value={variant.expired_date} onChange={(value) => updateVariant(variant.key, 'expired_date', value)}/><View style={styles.row}><View style={styles.half}><Field label="Units per group" value={variant.dozen_units} onChangeText={(value) => updateVariant(variant.key, 'dozen_units', value)} keyboardType="number-pad" placeholder="12"/></View><View style={styles.half}><Field label="Units per box" value={variant.box_units} onChangeText={(value) => updateVariant(variant.key, 'box_units', value)} keyboardType="number-pad" placeholder="0"/></View></View><PhotoAttachments photos={variant.photos} onChange={(photos) => setVariants((current) => current.map((item) => item.key === variant.key ? {...item, photos} : item))} title="Variant photos"/></Card>)}
+    {variants.map((variant, index) => <Card key={variant.key} style={styles.sectionCard}><View style={styles.variantHead}><Text style={styles.variantTitle}>Variant {index + 1}</Text>{variants.length > 1 ? <Pressable onPress={() => removeVariant(variant.key)}><Text style={styles.remove}>Remove</Text></Pressable> : null}</View><Field label="Size / presentation" value={variant.size} onChangeText={(value) => updateVariant(variant.key, 'size', value)} placeholder="e.g. Small, 500 ml"/>{expirable && <DateField label="Expiration date" value={variant.expired_date} onChange={(value) => updateVariant(variant.key, 'expired_date', value)}/>}<View style={styles.row}><View style={styles.half}><Field label="Units per group" value={variant.dozen_units} onChangeText={(value) => updateVariant(variant.key, 'dozen_units', value)} keyboardType="number-pad" placeholder="12"/></View><View style={styles.half}><Field label="Units per box" value={variant.box_units} onChangeText={(value) => updateVariant(variant.key, 'box_units', value)} keyboardType="number-pad" placeholder="0"/></View></View><PhotoAttachments photos={variant.photos} onChange={(photos) => setVariants((current) => current.map((item) => item.key === variant.key ? {...item, photos} : item))} title="Variant photos"/></Card>)}
     <AppButton label={saving ? 'Saving product…' : admin ? 'Create product' : 'Submit product'} onPress={submit} disabled={saving}/>
   </ScrollView></SafeAreaView>;
 }

@@ -3,7 +3,7 @@ import {apiRequest, endpoints, login as apiLogin, setApiToken, setUnauthorizedHa
 import {deleteAccessToken, getAccessToken, setAccessToken} from '@/lib/token-storage';
 import type {User} from '@/types';
 
-type AuthValue = {user: User | null; token: string | null; loading: boolean; signIn: (email: string, password: string) => Promise<void>; signOut: () => void};
+type AuthValue = {user: User | null; token: string | null; loading: boolean; signIn: (email: string, password: string) => Promise<void>; acceptTerms: () => Promise<void>; signOut: () => void};
 const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({children}: PropsWithChildren) {
@@ -42,8 +42,13 @@ export function AuthProvider({children}: PropsWithChildren) {
     } finally { setLoading(false); }
   };
 
+  const acceptTerms = async () => {
+    const acceptedUser = await apiRequest<User>(endpoints.acceptTerms, {method: 'POST', body: JSON.stringify({})});
+    setUser(acceptedUser);
+  };
+
   const signOut = () => { void deleteAccessToken(); setApiToken(null); setToken(null); setUser(null); };
-  return <AuthContext.Provider value={{user, token, loading, signIn, signOut}}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{user, token, loading, signIn, acceptTerms, signOut}}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

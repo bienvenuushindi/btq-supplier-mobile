@@ -1,25 +1,35 @@
-import {useMemo, useState} from 'react';
+import {useLocalSearchParams} from 'expo-router';
+import CategoryChips from '@/components/category-chips';
+import {usePaginatedApiData} from '@/hooks/use-paginated-api-data';
+import {useState} from 'react';
 import {FlatList, Image, Pressable, StyleSheet, Text, TextInput as NativeTextInput, TextInputProps, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import PageHeader from '@/components/page-header';
 import {AppButton, Badge, EmptyState, ErrorState, LoadingState} from '@/components/ui';
 import {colors} from '@/constants/theme';
-import {addVariantsToShop, endpoints, productImageUrl} from '@/lib/api';
+import {addVariantsToShop, endpoints, productImageUrl, withQuery} from '@/lib/api';
 import {useApiData} from '@/hooks/use-api-data';
 import {useAuth} from '@/context/auth-context';
-import type {Product} from '@/types';
+import type {Category, Product, ProductDetail} from '@/types';
 
 function TextInput(props: TextInputProps) {
   return <NativeTextInput autoCorrect={false} spellCheck={false} {...props}/>;
 }
 
-export default function MarketScreen() {
-  const [query, setQuery] = useState(''); const [selected, setSelected] = useState<Record<string, boolean>>({}); const [saving, setSaving] = useState(false); const [feedback, setFeedback] = useState<{tone: 'success' | 'error'; message: string} | null>(null);
-  const {user} = useAuth(); const result = useApiData<Product[]>(endpoints.productMarket, []);
-  const products = useMemo(() => result.data.filter((product) => product.name.toLowerCase().includes(query.toLowerCase())), [result.data, query]);
-  const details = result.data.flatMap((product) => (product.product_details || []).map((detail) => ({...detail, productName: product.name})));
-  const selectedDetails = details.filter((detail) => selected[String(detail.id)]);
-  const toggle = (id: string | number) => setSelected((state) => ({...state, [String(id)]: !state[String(id)]}));
+export default function MarketScreen({categoryId: lockedCategoryId, embedded = false}: {categoryId?: string; embedded?: boolean} = {}) {
+  const params = useLocalSearchParams<{categoryId?: string}>();
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const categoryId = lockedCategoryId || params.categoryId || selectedCategory;
+  const categories = useApiData<Category[]>(endpoints.shopCategories, []);
+  const [query, setQuery] = useState(''); const [selected, setSelected] = useState<Record<string, ProductDetail>>({}); const [saving, setSaving] = useState(false); const [feedback, setFeedback] = useState<{tone: 'success' | 'error'; message: string} | null>(null);
+  const {user} = useAuth(); const result = usePaginatedApiData<Product>(withQuery(endpoints.productMarket, {category_id: categoryId, shop_categories: 'true', q: query.trim()}));
+  const products = result.data;
+  const selectedDetails = Object.values(selected);
+  const toggle = (detail: ProductDetail) => setSelected((state) => {
+    const next = {...state}; const id = String(detail.id);
+    if (next[id]) delete next[id]; else next[id] = detail;
+    return next;
+  });
   const add = async () => {
     if (!selectedDetails.length) return;
     const addedCount = selectedDetails.length;
@@ -34,7 +44,7 @@ export default function MarketScreen() {
     finally { setSaving(false); }
   };
 
-  return <SafeAreaView style={styles.safe}><PageHeader title="Product market" back/><View style={styles.search}><TextInput value={query} onChangeText={setQuery} placeholder="Search market products…" placeholderTextColor="#929C95" style={styles.input}/><Badge label={`${selectedDetails.length} selected`} tone={selectedDetails.length ? 'green' : 'gray'}/></View>{feedback ? <View accessibilityRole="alert" style={[styles.feedback, feedback.tone === 'success' ? styles.feedbackSuccess : styles.feedbackError]}><Text style={[styles.feedbackText, feedback.tone === 'success' ? styles.feedbackSuccessText : styles.feedbackErrorText]}>{feedback.message}</Text><Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={() => setFeedback(null)}><Text style={[styles.feedbackClose, feedback.tone === 'success' ? styles.feedbackSuccessText : styles.feedbackErrorText]}>×</Text></Pressable></View> : null}{result.loading && !result.data.length ? <LoadingState/> : result.error ? <ErrorState message={result.error} retry={result.refresh}/> : <FlatList data={products} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.list} ListEmptyComponent={<EmptyState title="No products available" message="Everything available may already be in your shop."/>} renderItem={({item}) => <View style={styles.product}><View style={styles.productHeader}><MarketProductImage key={item.image_urls?.[0] || 'placeholder'} image={item.image_urls?.[0]}/><View style={styles.productCopy}><Text style={styles.productName}>{item.name}</Text><Text style={styles.description}>{item.short_description || 'Choose one or more variants'}</Text></View></View>{(item.product_details || []).map((detail) => { const active = Boolean(selected[String(detail.id)]); return <Pressable key={String(detail.id)} onPress={() => toggle(detail.id)} style={[styles.variant, active && styles.variantActive]}><View style={[styles.check, active && styles.checkActive]}><Text style={styles.checkText}>{active ? '✓' : ''}</Text></View><View style={{flex: 1}}><Text style={styles.variantName}>{detail.size || `Variant #${detail.id}`}</Text><Text style={styles.variantMeta}>{detail.box_units ? `${detail.box_units} units / box` : 'Pricing can be added later'}</Text></View><Badge label={(detail.approval_status || 'approved').replaceAll('_', ' ')} tone="green"/></Pressable>})}</View>}/>}<View style={styles.footer}><AppButton label={saving ? 'Adding variants…' : `Add ${selectedDetails.length} to my shop`} onPress={add} disabled={saving || !selectedDetails.length}/></View></SafeAreaView>;
+  return <SafeAreaView edges={embedded ? [] : undefined} style={styles.safe}>{!embedded && <PageHeader title="Product market" back/>}<View style={styles.search}><TextInput value={query} onChangeText={setQuery} placeholder="Search market products…" placeholderTextColor="#929C95" style={styles.input}/><Badge label={`${selectedDetails.length} selected`} tone={selectedDetails.length ? 'green' : 'gray'}/></View>{!lockedCategoryId && !params.categoryId && <CategoryChips categories={categories.data} value={selectedCategory} onChange={setSelectedCategory}/>}{!categories.loading && !categories.data.length && <Text style={{padding: 14, color: colors.muted}}>Select shop categories in the Categories tab to browse the market.</Text>}{feedback ? <View accessibilityRole="alert" style={[styles.feedback, feedback.tone === 'success' ? styles.feedbackSuccess : styles.feedbackError]}><Text style={[styles.feedbackText, feedback.tone === 'success' ? styles.feedbackSuccessText : styles.feedbackErrorText]}>{feedback.message}</Text><Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={() => setFeedback(null)}><Text style={[styles.feedbackClose, feedback.tone === 'success' ? styles.feedbackSuccessText : styles.feedbackErrorText]}>×</Text></Pressable></View> : null}{result.loading && !result.data.length ? <LoadingState/> : result.error ? <ErrorState message={result.error} retry={result.refresh}/> : <FlatList data={products} onEndReached={result.loadMore} onEndReachedThreshold={0.4} refreshing={result.loading} onRefresh={result.refresh} ListFooterComponent={result.hasMore ? <Pressable onPress={result.loadMore}><Text style={{padding: 14, textAlign: 'center', color: colors.pine}}>{result.loadingMore ? 'Loading…' : 'Load more'}</Text></Pressable> : null} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.list} ListEmptyComponent={<EmptyState title="No products available" message="Everything available may already be in your shop."/>} renderItem={({item}) => <View style={styles.product}><View style={styles.productHeader}><MarketProductImage key={item.image_urls?.[0] || 'placeholder'} image={item.image_urls?.[0]}/><View style={styles.productCopy}><Text style={styles.productName}>{item.name}</Text><Text style={styles.description}>{item.short_description || 'Choose one or more variants'}</Text></View></View>{(item.product_details || []).map((detail) => { const active = Boolean(selected[String(detail.id)]); return <Pressable key={String(detail.id)} onPress={() => toggle(detail)} style={[styles.variant, active && styles.variantActive]}><View style={[styles.check, active && styles.checkActive]}><Text style={styles.checkText}>{active ? '✓' : ''}</Text></View><View style={{flex: 1}}><Text style={styles.variantName}>{detail.size || `Variant #${detail.id}`}</Text><Text style={styles.variantMeta}>{detail.box_units ? `${detail.box_units} units / box` : 'Pricing can be added later'}</Text></View><Badge label={(detail.approval_status || 'approved').replaceAll('_', ' ')} tone="green"/></Pressable>})}</View>}/>}<View style={styles.footer}><AppButton label={saving ? 'Adding variants…' : `Add ${selectedDetails.length} to my shop`} onPress={add} disabled={saving || !selectedDetails.length}/></View></SafeAreaView>;
 }
 
 function MarketProductImage({image}: {image?: string}) {

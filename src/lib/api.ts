@@ -78,7 +78,8 @@ export async function login(email: string, password: string) {
 }
 
 export const endpoints = {
-  currentUser: '/current_user', checkAuth: '/check_auth', products: '/products', productSearch: (query: string) => withQuery('/products/search', {q: query}), product: (id: string | number) => `/products/${id}`,
+  categories: '/categories', category: (id: string | number) => `/categories/${id}`, categoryCatalog: '/categories/catalog', shopCategories: '/categories/shop', shopCategory: (id: string | number) => `/categories/shop/${id}`,
+  currentUser: '/current_user', acceptTerms: '/current_user/accept_terms', checkAuth: '/check_auth', products: '/products', productSearch: (query: string) => withQuery('/products/search', {q: query}), product: (id: string | number) => `/products/${id}`,
   productDetail: (productId: string | number, detailId: string | number) => `/products/${productId}/product_details/${detailId}`,
   productDetailSuppliers: (detailId: string | number) => `/product_details/${detailId}/available_suppliers`,
   productMarket: '/products/market', productMarketSearch: '/products/market/search', addShopVariants: '/supplier_product_details/bulk',
@@ -112,7 +113,7 @@ async function entityFormData(entity: string, values: Record<string, string | nu
   return body;
 }
 
-export async function createProduct(values: {name: string; short_description: string; description?: string; country_origin: string; catalog_scope: 'public_catalog' | 'private_catalog'}, photos: PhotoAsset[] = []) {
+export async function createProduct(values: {name: string; short_description: string; description?: string; country_origin: string; expirable: boolean; catalog_scope: 'public_catalog' | 'private_catalog'; categories?: string}, photos: PhotoAsset[] = []) {
   return apiRequest<{id: string | number}>('/products', {method: 'POST', body: await entityFormData('product', values, photos)});
 }
 
@@ -121,7 +122,7 @@ export async function updateProduct(id: string | number, values: Record<string, 
 export async function createSupplier(values: Record<string, string | boolean>, photos: PhotoAsset[] = []) { return apiRequest<{id: string | number; temporary_password?: string}>('/suppliers', {method: 'POST', body: await entityFormData('supplier', values, photos)}); }
 export async function updateSupplier(id: string | number, values: Record<string, string | boolean>, photos: PhotoAsset[] = [], retainedPhotos: string[] = []) { return apiRequest(`/suppliers/${id}`, {method: 'PUT', body: await entityFormData('supplier', values, [...retainedPhotos, ...photos])}); }
 
-export async function createProductDetail(productId: string | number, values: {size: string; expired_date: string; dozen_units?: number; box_units?: number}, photos: PhotoAsset[] = []) {
+export async function createProductDetail(productId: string | number, values: {size: string; expired_date?: string; dozen_units?: number; box_units?: number}, photos: PhotoAsset[] = []) {
   return apiRequest<ProductDetailResponse>(`/products/${productId}/product_details`, {method: 'POST', body: await entityFormData('product_detail', values, photos)});
 }
 
@@ -153,6 +154,13 @@ export function updateRequisitionStatus(requisitionId: string | number, processe
   return apiRequest(`/requisitions/${requisitionId}`, {
     method: 'PUT',
     body: JSON.stringify({requisition: {archived: processed}}),
+  });
+}
+
+export function updateRequisitionExchangeRates(requisitionId: string | number, exchangeRates: Record<string, string | number>) {
+  return apiRequest(`/requisitions/${requisitionId}`, {
+    method: 'PUT',
+    body: JSON.stringify({requisition: {exchange_rates: exchangeRates}}),
   });
 }
 
