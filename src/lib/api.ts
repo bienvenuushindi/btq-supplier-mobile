@@ -1,4 +1,5 @@
 import {Platform} from 'react-native';
+import {File as ExpoFile} from 'expo-file-system';
 import type {PaginationMeta} from '@/types';
 import type {PhotoAsset} from '@/components/photo-attachments';
 
@@ -102,7 +103,10 @@ async function entityFormData(entity: string, values: Record<string, string | nu
       });
       body.append(field, blob, photo.fileName || `photo-${index + 1}.${blob.type === 'image/png' ? 'png' : 'jpg'}`);
     } else {
-      body.append(field, {uri: photo.uri, name: photo.fileName || `photo-${index + 1}.jpg`, type: photo.mimeType || 'image/jpeg'} as unknown as Blob);
+      // Expo's fetch FormData converter accepts Blob-like File objects with
+      // bytes(), but rejects React Native's {uri, name, type} file-part shape.
+      const file = new ExpoFile(photo.uri);
+      body.append(field, file, photo.fileName || file.name || `photo-${index + 1}.jpg`);
     }
   }
   return body;
