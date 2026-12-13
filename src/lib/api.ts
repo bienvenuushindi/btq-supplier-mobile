@@ -87,6 +87,7 @@ export const endpoints = {
   removeShopVariant: (id: string | number) => `/supplier_product_details/product_detail/${id}`,
   pricing: (id: string | number) => `/product_details/${id}/price_details`,
   requisitions: '/requisitions', recentRequisitions: '/requisitions/recent', requisition: (id: string | number) => `/requisitions/${id}`,
+  groupPurchases: '/group_purchases', groupPurchase: (id: string | number) => `/group_purchases/${id}`,
   suppliers: '/suppliers', supplier: (id: string | number) => `/suppliers/${id}`, supplierProducts: (id: string | number, query?: string) => withQuery(`/suppliers/${id}/products`, {q: query}), supplierSearch: (productDetailId: string | number, query: string) => withQuery(`/suppliers/search/filter/${productDetailId}`, {q: query, selling: 'true'}), productStats: '/products/stats', shelfLifeStats: '/product_details/shelf_life_stats', expiringSoon: (pageSize?: number) => withQuery('/product_details/expiring_soon', {'page[size]': pageSize}), expired: (pageSize?: number) => withQuery('/product_details/expired', {'page[size]': pageSize}),
 };
 
